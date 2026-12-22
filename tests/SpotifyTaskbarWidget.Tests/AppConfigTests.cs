@@ -11,7 +11,7 @@ public sealed class AppConfigTests : IDisposable
     [Fact]
     public void Missing_file_gives_defaults()
     {
-        Assert.Equal(new AppConfig(0, 620), AppConfig.Load(path));
+        Assert.Equal(new AppConfig(0, 690), AppConfig.Load(path));
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public sealed class AppConfigTests : IDisposable
     {
         File.WriteAllText(path, """{ "lyricOffsetMs": 300 }""");
 
-        Assert.Equal(new AppConfig(300, 620), AppConfig.Load(path));
+        Assert.Equal(new AppConfig(300, 690), AppConfig.Load(path));
     }
 
     [Theory]
@@ -37,7 +37,7 @@ public sealed class AppConfigTests : IDisposable
     {
         File.WriteAllText(path, $$"""{ "lyricOffsetMs": 100, "maxWidth": {{maxWidth}} }""");
 
-        Assert.Equal(new AppConfig(100, 620), AppConfig.Load(path));
+        Assert.Equal(new AppConfig(100, 690), AppConfig.Load(path));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class AppConfigTests : IDisposable
     {
         File.WriteAllText(path, """{ "lyricOffsetMs": true }""");
 
-        Assert.Equal(new AppConfig(0, 620), AppConfig.Load(path));
+        Assert.Equal(new AppConfig(0, 690), AppConfig.Load(path));
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class AppConfigTests : IDisposable
         File.WriteAllText(path, """{ "lyricOffsetMs": 300 }""");
         using var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-        Assert.Equal(new AppConfig(0, 620), AppConfig.Load(path));
+        Assert.Equal(new AppConfig(0, 690), AppConfig.Load(path));
     }
 
     [Fact]
@@ -76,6 +76,6 @@ public sealed class AppConfigTests : IDisposable
     {
         File.WriteAllText(path, "{ lyricOffsetMs: oops");
 
-        Assert.Equal(new AppConfig(0, 620), AppConfig.Load(path));
+        Assert.Equal(new AppConfig(0, 690), AppConfig.Load(path));
     }
 }

@@ -56,6 +56,16 @@ public sealed class PositionClock(TimeSpan offset)
         lock (gate) return Shifted(now);
     }
 
+    // How far the song itself has played, from 0 to 1; the lyric offset does not move it. null: length unknown.
+    public double? Progress(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            if (duration <= TimeSpan.Zero) return null;
+            return Math.Clamp(RawAt(now) / duration, 0, 1);
+        }
+    }
+
     public TimeSpan? Until(TimeSpan target, DateTimeOffset now)
     {
         lock (gate)
