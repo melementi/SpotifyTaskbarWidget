@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
 using SpotifyTaskbarWidget.Core;
@@ -210,7 +211,7 @@ internal static class ClickChecks
         var path = Path.Combine(Path.GetTempPath(), "SpotifyTaskbarWidget.Preview", Guid.NewGuid().ToString("N"), "config.json");
         SettingsFile.EnsureExists(path);
         var text = File.ReadAllText(path);
-        Expect(typeof(AppConfig).GetProperties().All(setting => text.Contains($"\"{setting.Name}\"", StringComparison.OrdinalIgnoreCase)), "holds every setting");
+        Expect(typeof(AppConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance).All(setting => text.Contains($"\"{setting.Name}\"", StringComparison.OrdinalIgnoreCase)), "holds every setting");
         Expect(AppConfig.Load(path) == new AppConfig(), "loads as the defaults");
         File.WriteAllText(path, "{}");
         SettingsFile.EnsureExists(path);
