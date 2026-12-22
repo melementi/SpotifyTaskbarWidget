@@ -24,7 +24,7 @@ public sealed class MediaWatcher(PositionClock clock)
 
     public Task<bool> PreviousAsync() => Task.FromResult(false);
 
-    public Task<bool> TogglePlayPauseAsync() => Task.FromResult(false);
+    public Task<bool> SetPlayingAsync(bool play) => Task.FromResult(false);
 
     public Task<bool> NextAsync() => Task.FromResult(false);
 

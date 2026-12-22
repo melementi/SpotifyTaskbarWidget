@@ -14,4 +14,8 @@
     <ProjectReference Include="..\SpotifyTaskbarWidget.Core\SpotifyTaskbarWidget.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpotifyTaskbarWidget.Preview" />
+  </ItemGroup>
+
 </Project>
