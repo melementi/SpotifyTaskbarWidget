@@ -6,15 +6,16 @@ on:
   push:
     tags: ['v*']
 
+# Building and testing run third-party code, so only the final job may write to the repository.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: 10.0.x
 
@@ -32,13 +33,7 @@ jobs:
 
       - name: Smoke test
         shell: pwsh
-        run: |
-          $widget = Start-Process artifacts/win-x64/SpotifyTaskbarWidget.exe -PassThru
-          Start-Sleep 15
-          if ($widget.HasExited) { throw "The widget exited after start with code $($widget.ExitCode)" }
-          Stop-Process $widget
-          $log = "$env:LOCALAPPDATA\SpotifyTaskbarWidget\error.log"
-          if (Test-Path $log) { Get-Content $log; throw "The widget logged errors" }
+        run: ./.github/smoke-test.ps1 artifacts/win-x64/SpotifyTaskbarWidget.exe
 
       - name: Package
         shell: pwsh
@@ -57,8 +52,28 @@ jobs:
           $install = "**Install or update:** download ``SpotifyTaskbarWidget-win-x64.zip`` below and run the PowerShell commands in the [README](https://github.com/melementi/SpotifyTaskbarWidget#install). The same commands update an existing install; they stop the running widget first.`n`nThe zip holds the widget exe plus the few native libraries it needs; no .NET install is required. Its SHA-256 hash is in ``SpotifyTaskbarWidget-win-x64.zip.sha256``. This release was built from the tagged source by the [Release workflow](https://github.com/melementi/SpotifyTaskbarWidget/actions/workflows/release.yml)."
           "$install`n`n## Changes`n`n$($match.Groups[1].Value.Trim())" | Out-File release-notes.md -Encoding utf8
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release
+          path: |
+            SpotifyTaskbarWidget-win-x64.zip
+            SpotifyTaskbarWidget-win-x64.zip.sha256
+            release-notes.md
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: pwsh
         run: gh release create $env:GITHUB_REF_NAME SpotifyTaskbarWidget-win-x64.zip SpotifyTaskbarWidget-win-x64.zip.sha256 --title "Windows widget $env:GITHUB_REF_NAME" --notes-file release-notes.md
