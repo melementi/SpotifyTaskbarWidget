@@ -12,11 +12,23 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: 10.0.x
       - name: Test
         run: dotnet test -c Release
-      - name: Build the widget
-        run: dotnet build src/SpotifyTaskbarWidget -c Release
+      # The same command as the release, so a publish problem shows up here and not when a tag is pushed.
+      - name: Publish
+        run: dotnet publish src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/win-x64
+      - name: Smoke test
+        shell: pwsh
+        run: ./.github/smoke-test.ps1 artifacts/win-x64/SpotifyTaskbarWidget.exe
+      # Pictures of every state on real Windows with its own fonts, to look at when the design changes.
+      - name: Render the previews
+        run: dotnet run --project tests/SpotifyTaskbarWidget.Preview -c Release -- artifacts/preview
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: preview
+          path: artifacts/preview
+          if-no-files-found: error
