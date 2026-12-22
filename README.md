@@ -3,6 +3,7 @@
 <img width="998" height="165" alt="The widget on the Windows 11 taskbar, left of the Start button" src="https://github.com/user-attachments/assets/dabdaf85-e0ae-44d7-98dc-75e8a667f86e" />
 
 - Shows the current Spotify song at the bottom left of the taskbar, with synced lyrics.
+- Previous, play/pause and next buttons around the album cover, and a thin progress line.
 - No Spotify login and no API key needed.
 - Performance optimized (0%-0.2% CPU, 40-55 MB RAM) and needs no maintenance after the install.
 
@@ -38,8 +39,10 @@ The download contains everything the widget needs; you do not need to install .N
 
 ## Use
 
-- **Click** the widget to open Spotify.
-- **Right-click** the widget and choose **Exit** to close it. It starts again at your next sign-in.
+- **Click the album cover** to play or pause. The symbol appears when the pointer is on the widget, and stays while the song is paused.
+- **Click the arrows** beside the cover for the previous or next song. An arrow is dimmed when Spotify does not allow it, for example during an ad.
+- **Click the title or the lyrics** to open Spotify.
+- **Right-click** the widget to open Spotify, edit the settings or exit. After **Exit** it starts again at your next sign-in.
 - The widget hides itself while a fullscreen app or video is on the main monitor.
 
 | Message | Meaning |
@@ -51,18 +54,25 @@ The download contains everything the widget needs; you do not need to install .N
 
 ## Settings (optional)
 
-Create `%LOCALAPPDATA%\SpotifyTaskbarWidget\config.json` to change these, then restart the widget:
+Right-click the widget and choose **Edit settings**. That opens `%LOCALAPPDATA%\SpotifyTaskbarWidget\config.json` in Notepad. A new file lists every setting; add missing ones from the table. Save your changes, then exit the widget and start it again (or sign out and in):
 
 ```json
-{ "lyricOffsetMs": 300, "maxWidth": 620 }
+{
+  "lyricOffsetMs": 300,
+  "maxWidth": 690,
+  "showControls": true,
+  "showProgress": true
+}
 ```
 
 | Key | Default | Meaning |
 | :--- | :--- | :--- |
 | `lyricOffsetMs` | `0` | Positive values show lyrics earlier, negative values later. |
-| `maxWidth` | `620` | Widget width in pixels at 100% display scale. The widget also shrinks automatically so it never covers the Start button. |
+| `maxWidth` | `690` | Widget width in pixels at 100% display scale, at least 200. The widget also shrinks automatically so it never covers the Start button; when space gets tight the lyrics go first. |
+| `showControls` | `true` | `false` removes the buttons; a click on the cover then opens Spotify. |
+| `showProgress` | `true` | `false` removes the progress line. |
 
-Downloaded lyrics are cached in `%LOCALAPPDATA%\SpotifyTaskbarWidget\lyrics`. Delete that folder to download them again.
+Downloaded lyrics are cached in `%LOCALAPPDATA%\SpotifyTaskbarWidget\lyrics`. The oldest are removed when there are more than 2000. Delete the folder to download them again.
 
 If the widget misbehaves, unexpected errors are written to `%LOCALAPPDATA%\SpotifyTaskbarWidget\error.log`. The file stays on your PC and is never sent anywhere.
 
@@ -89,11 +99,13 @@ dotnet test
 dotnet publish src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/win-x64
 ```
 
+To see a design change in every state without Spotify, run `dotnet run --project tests/SpotifyTaskbarWidget.Preview -- artifacts/preview`; it draws the widget to PNG files and takes over the mouse while it runs.
+
 The widget is written to `artifacts\win-x64\`. Close a running widget first, or the new one exits immediately because only one copy may run at a time.
 
 ## How it works
 
-Windows 11 has no API for adding widgets to the taskbar, so the widget is a small transparent window placed over the empty left part of the taskbar and kept above it. Spotify publishes what it is playing to Windows' media session API; the widget reads the song and playback position from there and looks up time-stamped lyrics on [LRCLIB](https://lrclib.net).
+Windows 11 has no API for adding widgets to the taskbar, so the widget is a small transparent window placed over the empty left part of the taskbar and kept above it. Spotify publishes what it is playing to Windows' media session API; the widget reads the song and playback position from there, sends the buttons' commands the same way, and looks up time-stamped lyrics on [LRCLIB](https://lrclib.net).
 
 ## Limits
 
