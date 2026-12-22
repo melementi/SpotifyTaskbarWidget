@@ -30,14 +30,11 @@ jobs:
           git fetch --depth 1 origin main
           git worktree add ../base FETCH_HEAD
           dotnet publish ../base/src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/base | Select-Object -Last 1
-          foreach ($round in 1..2) { foreach ($name in 'base', 'win-x64') {
-            $p = Start-Process "artifacts/$name/SpotifyTaskbarWidget.exe" -PassThru
-            Start-Sleep 20; $p.Refresh(); $c = $p.TotalProcessorTime
-            Start-Sleep 40; $p.Refresh()
-            $w = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate
-            "$name startup CPU $([math]::Round($c.TotalMilliseconds)) ms, idle CPU per minute $([math]::Round(($p.TotalProcessorTime - $c).TotalMilliseconds * 1.5)) ms, private working set $([math]::Round($w / 1MB, 1)) MB, committed $([math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB, threads $($p.Threads.Count), exe $([math]::Round((Get-Item "artifacts/$name/SpotifyTaskbarWidget.exe").Length / 1MB)) MB"
-            Stop-Process $p -Force; $p.WaitForExit()
-          } }
+          (Get-Content src/SpotifyTaskbarWidget/TaskbarHost.cs -Raw).Replace('foregroundMoveHook = Hook(', '//') | Set-Content src/SpotifyTaskbarWidget/TaskbarHost.cs
+          dotnet publish src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/nofg | Select-Object -Last 1
+          git checkout src
+          ./.github/measure.ps1
+
       # Pictures of every state on real Windows with its own fonts, to look at when the design changes.
       - name: Render the previews
         run: dotnet run --project tests/SpotifyTaskbarWidget.Preview -c Release -- artifacts/preview
