@@ -3,9 +3,13 @@ using System.Text.Json.Serialization;
 
 namespace SpotifyTaskbarWidget.Core;
 
-public sealed record AppConfig(int LyricOffsetMs = 0, int MaxWidth = AppConfig.DefaultMaxWidth)
+public sealed record AppConfig(
+    int LyricOffsetMs = 0,
+    int MaxWidth = AppConfig.DefaultMaxWidth,
+    bool ShowControls = true,
+    bool ShowProgress = true)
 {
-    private const int DefaultMaxWidth = 620;
+    private const int DefaultMaxWidth = 690;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         // Hand-edited files often quote numbers or leave a trailing comma; neither should reset every setting.

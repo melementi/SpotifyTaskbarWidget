@@ -8,6 +8,9 @@ namespace SpotifyTaskbarWidget;
 
 public sealed record TrackSnapshot(string Title, string Artist, TimeSpan Duration, byte[]? Thumbnail);
 
+// What the player is doing and which commands it accepts right now; default means "nothing to control".
+public readonly record struct PlaybackState(bool IsPlaying, bool CanToggle, bool CanPrevious, bool CanNext);
+
 public sealed class MediaWatcher(PositionClock clock)
 {
     private readonly object gate = new();
@@ -16,6 +19,14 @@ public sealed class MediaWatcher(PositionClock clock)
     private Attachment? attached;
 
     public event Action<TrackSnapshot?>? TrackChanged;
+
+    public event Action<PlaybackState>? PlaybackChanged;
+
+    public Task<bool> PreviousAsync() => Task.FromResult(false);
+
+    public Task<bool> TogglePlayPauseAsync() => Task.FromResult(false);
+
+    public Task<bool> NextAsync() => Task.FromResult(false);
 
     // Everything known about one Spotify session. Windows raises its events on pool threads, and a call
     // can still be in flight when Spotify is replaced; work that belongs to an older attachment is dropped.
