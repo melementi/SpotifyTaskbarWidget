@@ -24,17 +24,6 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: ./.github/smoke-test.ps1 artifacts/win-x64/SpotifyTaskbarWidget.exe
-      - name: Compare with main (temporary)
-        shell: pwsh
-        run: |
-          git fetch --depth 1 origin main
-          git worktree add ../base FETCH_HEAD
-          dotnet publish ../base/src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/base | Select-Object -Last 1
-          (Get-Content src/SpotifyTaskbarWidget/TaskbarHost.cs -Raw).Replace('foregroundMoveHook = Hook(', '//') | Set-Content src/SpotifyTaskbarWidget/TaskbarHost.cs
-          dotnet publish src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/nofg | Select-Object -Last 1
-          git checkout src
-          ./.github/measure.ps1
-
       # Pictures of every state on real Windows with its own fonts, to look at when the design changes.
       - name: Render the previews
         run: dotnet run --project tests/SpotifyTaskbarWidget.Preview -c Release -- artifacts/preview
