@@ -44,6 +44,7 @@ internal sealed class TaskbarHost : IDisposable
     private long? due;
     private long lastUpdate;
     private bool unsettled;
+    private long settleAt;
     private bool foregroundChanged;
     private bool disposed;
 
@@ -165,9 +166,12 @@ internal sealed class TaskbarHost : IDisposable
         WatchForeground();
         var visible = ShouldShow();
         if (visible && window.Visibility != Visibility.Visible) recheck = true;
-        SetVisible(visible);
+        // The menu stands above an auto-hiding taskbar, which slides away as the pointer moves up to it.
+        if (visible || window.ContextMenu is not { IsOpen: true }) SetVisible(visible);
 
-        if (recheck) Request(SettleDelay);
+        // Kept as a moment in time, because another event can bring the next update forward.
+        if (recheck) settleAt = lastUpdate + SettleDelay;
+        if (settleAt > lastUpdate) Request(settleAt - lastUpdate);
         if (announce && foreground != IntPtr.Zero && foregroundProcess != Environment.ProcessId) ForegroundChanged?.Invoke();
     }
 

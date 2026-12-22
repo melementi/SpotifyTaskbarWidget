@@ -54,7 +54,7 @@ The download contains everything the widget needs; you do not need to install .N
 
 ## Settings (optional)
 
-Right-click the widget and choose **Edit settings**. That opens `%LOCALAPPDATA%\SpotifyTaskbarWidget\config.json` in Notepad, with every setting in it. Save your changes, then exit the widget and start it again (or sign out and in):
+Right-click the widget and choose **Edit settings**. That opens `%LOCALAPPDATA%\SpotifyTaskbarWidget\config.json` in Notepad. A new file lists every setting; add missing ones from the table. Save your changes, then exit the widget and start it again (or sign out and in):
 
 ```json
 {
@@ -99,7 +99,7 @@ dotnet test
 dotnet publish src/SpotifyTaskbarWidget -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/win-x64
 ```
 
-To see a design change in every state without Spotify, run `dotnet run --project tests/SpotifyTaskbarWidget.Preview -- artifacts/preview`; it draws the widget to PNG files.
+To see a design change in every state without Spotify, run `dotnet run --project tests/SpotifyTaskbarWidget.Preview -- artifacts/preview`; it draws the widget to PNG files and takes over the mouse while it runs.
 
 The widget is written to `artifacts\win-x64\`. Close a running widget first, or the new one exits immediately because only one copy may run at a time.
 

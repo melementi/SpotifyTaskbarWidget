@@ -156,6 +156,35 @@ internal static class ClickChecks
             Expect(art.Background is null, "and then gives way to the placeholder");
         });
 
+        await CheckAsync("A cover that arrives while the last one fades out stays", null, "", async stage =>
+        {
+            var cover = stage.Find<CoverButton>("Cover");
+            var art = (System.Windows.Controls.Border)cover.FindName("NewArt");
+            var lost = 0;
+            for (var delay = 140; delay <= 240; delay += 5)
+            {
+                cover.ShowArt(null, animate: true);
+                await Task.Delay(delay);
+                cover.ShowArt(Covers.Arcs(), animate: true);
+                await Task.Delay(280);
+                if (art.Background is null) lost++;
+            }
+            Expect(lost == 0, $"{lost} covers lost");
+        });
+
+        await CheckAsync("The buttons stay put while the title is blank between songs", null, "next,next", async stage =>
+        {
+            await stage.ClickAsync(Next(stage));
+            stage.Window.ShowTrack(null);
+            await stage.ClickAsync(Next(stage));
+            stage.Window.ShowTrack(Stage.Track with { Title = "Soft Focus" });
+            await Task.Delay(1200);
+            Expect(Next(stage).IsVisible, "still there after the new song");
+            stage.Window.ShowTrack(null);
+            await Task.Delay(1200);
+            Expect(!Next(stage).IsVisible, "gone once the player stays silent");
+        });
+
         await CheckAsync("Nothing animates at rest, and nothing is drawn while hidden", null, "", async stage =>
         {
             stage.Hover(Next(stage));

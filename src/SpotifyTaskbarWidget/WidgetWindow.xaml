@@ -38,7 +38,7 @@
         <Button x:Name="Details" Grid.Column="1" Style="{StaticResource BareButton}">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="TitleColumn" Width="170" />
+                    <ColumnDefinition x:Name="TitleColumn" Width="180" />
                     <ColumnDefinition x:Name="LyricsColumn" Width="*" />
                 </Grid.ColumnDefinitions>
 

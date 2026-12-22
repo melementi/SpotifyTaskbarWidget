@@ -24,6 +24,7 @@ internal partial class CoverButton : Button
     private readonly ScaleTransform scale = new();
     private byte[]? shown;
     private CoverOverlay overlay;
+    private int changes;
 
     public CoverButton()
     {
@@ -80,6 +81,7 @@ internal partial class CoverButton : Button
 
     private void SetArt(Brush? art, int milliseconds)
     {
+        var change = ++changes;
         Placeholder.Visibility = Visibility.Visible;
         // New artwork fades in over the old; without new artwork the old fades out over the placeholder.
         if (art is not null)
@@ -97,8 +99,8 @@ internal partial class CoverButton : Button
 
         void Settle()
         {
-            // Another change took over meanwhile and settles by itself.
-            if (art is not null && NewArt.Background != art) return;
+            // A replaced animation reports its end as well; the change that took over settles by itself.
+            if (change != changes) return;
             OldArt.Background = null;
             if (NewArt.Opacity == 0) NewArt.Background = null;
             // Fully covered, it would only show as a fringe around the rounded corners.
