@@ -36,6 +36,28 @@ public sealed class LyricsProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_throttled_song_holds_back_the_next_ones_too()
+    {
+        var time = new ManualTime();
+        var (provider, handler) = Create(_ =>
+        {
+            var response = FakeHandler.Json("{}", HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new(TimeSpan.FromSeconds(120));
+            return response;
+        }, time);
+        await provider.GetAsync(Query, CancellationToken.None);
+
+        var held = await provider.GetAsync(Query with { Title = "Clocks" }, CancellationToken.None);
+        Assert.Equal(LyricsStatus.Unavailable, held.Status);
+        Assert.Equal(TimeSpan.FromSeconds(120), held.RetryAfter);
+        Assert.Single(handler.Requests);
+
+        time.Now += TimeSpan.FromSeconds(121);
+        await provider.GetAsync(Query with { Title = "Clocks" }, CancellationToken.None);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
     public async Task Cache_write_failure_still_returns_fetched_lyrics()
     {
         File.WriteAllText(directory, "a file where the cache folder should be");

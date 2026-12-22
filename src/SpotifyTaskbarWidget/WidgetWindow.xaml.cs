@@ -30,6 +30,10 @@ public partial class WidgetWindow : Window
     // skipping fades from cover to cover instead of flashing the placeholder.
     private static readonly TimeSpan ArtworkGrace = TimeSpan.FromMilliseconds(700);
 
+    // Spotify can report no title for a moment between songs. Without this pause the buttons would vanish and
+    // come back, and a second click on "next" would land on the title.
+    private static readonly TimeSpan GapGrace = TimeSpan.FromSeconds(1);
+
     // How long a click may show its result before the player has confirmed it.
     private static readonly TimeSpan ConfirmTime = TimeSpan.FromSeconds(2);
 
@@ -46,6 +50,7 @@ public partial class WidgetWindow : Window
     private readonly DispatcherTimer lyricTimer = new();
     private readonly DispatcherTimer progressTimer = new(DispatcherPriority.Background);
     private readonly DispatcherTimer artworkTimer = new() { Interval = ArtworkGrace };
+    private readonly DispatcherTimer gapTimer = new() { Interval = GapGrace };
 
     private TrackSnapshot? track;
     private PlaybackState playback;
@@ -100,6 +105,7 @@ public partial class WidgetWindow : Window
             artworkTimer.Stop();
             Cover.ShowArt(null, animate: true);
         };
+        gapTimer.Tick += (_, _) => EndTrack();
         clock.Changed += () => Dispatcher.InvokeAsync(() =>
         {
             ShowLyrics();
@@ -145,10 +151,24 @@ public partial class WidgetWindow : Window
 
     internal void ShowTrack(TrackSnapshot? newTrack)
     {
+        if (newTrack is null && track is not null && IsVisible)
+        {
+            if (!gapTimer.IsEnabled) gapTimer.Start();
+            return;
+        }
+        gapTimer.Stop();
+
         // An update about the same song can come without its artwork; the cover that is known still belongs to it.
         if (newTrack is { Thumbnail: null } && newTrack.Title == track?.Title && newTrack.Artist == track.Artist)
             newTrack = newTrack with { Thumbnail = track.Thumbnail };
         track = newTrack;
+        RenderTrack(animate: true);
+    }
+
+    private void EndTrack()
+    {
+        gapTimer.Stop();
+        track = null;
         RenderTrack(animate: true);
     }
 
@@ -165,8 +185,15 @@ public partial class WidgetWindow : Window
     {
         if (!IsVisible)
         {
+            if (gapTimer.IsEnabled) track = null;
             StopTimers();
             ContextMenu.IsOpen = false;
+            // A lookup still under way starts over when the widget is back.
+            if (timeline is null)
+            {
+                lookup?.Cancel();
+                lyricsKey = "";
+            }
             return;
         }
 
@@ -189,6 +216,7 @@ public partial class WidgetWindow : Window
         lyricTimer.Stop();
         progressTimer.Stop();
         artworkTimer.Stop();
+        gapTimer.Stop();
     }
 
     private void RenderTrack(bool animate)
