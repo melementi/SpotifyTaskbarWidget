@@ -14,11 +14,11 @@ public sealed class LyricsProviderTests : IDisposable
         if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
 
-    private (LyricsProvider Provider, FakeHandler Handler) Create(Func<string, HttpResponseMessage> respond)
+    private (LyricsProvider Provider, FakeHandler Handler) Create(Func<string, HttpResponseMessage> respond, TimeProvider? time = null)
     {
         var handler = new FakeHandler(respond);
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://lrclib.net/") };
-        return (new LyricsProvider(new LyricsCache(directory), new LrclibClient(http)), handler);
+        return (new LyricsProvider(new LyricsCache(directory), new LrclibClient(http), time), handler);
     }
 
     [Fact]
@@ -95,5 +95,50 @@ public sealed class LyricsProviderTests : IDisposable
         Assert.Equal(LyricsStatus.Synced, first.Status);
         Assert.False(Directory.Exists(directory) && Directory.EnumerateFiles(directory).Any());
         Assert.True(handler.Requests.Count > requestsAfterFirst);
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static HttpResponseMessage Nothing(string url) => url.StartsWith("/api/get")
+        ? FakeHandler.Json("{}", HttpStatusCode.NotFound)
+        : FakeHandler.Json("[]");
+
+    [Theory]
+    [InlineData(59, false)]
+    [InlineData(61, true)]
+    public async Task Not_found_is_asked_again_after_an_hour(int minutes, bool asksAgain)
+    {
+        var time = new ManualTime();
+        var (provider, handler) = Create(Nothing, time);
+        await provider.GetAsync(Query, CancellationToken.None);
+        var before = handler.Requests.Count;
+
+        time.Now += TimeSpan.FromMinutes(minutes);
+        await provider.GetAsync(Query, CancellationToken.None);
+
+        Assert.Equal(asksAgain, handler.Requests.Count > before);
+    }
+
+    [Fact]
+    public async Task Not_found_memory_is_bounded_and_drops_the_oldest()
+    {
+        var time = new ManualTime();
+        var (provider, handler) = Create(Nothing, time);
+        for (var i = 0; i <= LyricsProvider.NotFoundLimit; i++)
+        {
+            time.Now += TimeSpan.FromMilliseconds(1);
+            await provider.GetAsync(Query with { Title = $"Song {i}" }, CancellationToken.None);
+        }
+        var before = handler.Requests.Count;
+
+        await provider.GetAsync(Query with { Title = $"Song {LyricsProvider.NotFoundLimit}" }, CancellationToken.None);
+        Assert.Equal(before, handler.Requests.Count);
+
+        await provider.GetAsync(Query with { Title = "Song 0" }, CancellationToken.None);
+        Assert.True(handler.Requests.Count > before);
     }
 }
