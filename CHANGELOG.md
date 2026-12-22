@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.3.0
+
+New:
+
+- Previous and next buttons around the album cover, and the cover itself is now the play/pause button. Click the title or the lyrics to open Spotify.
+- A thin progress line under the artist.
+- The album cover fades from song to song, and a note symbol stands in when there is no artwork.
+- The right-click menu matches the Windows theme and gained **Open Spotify** and **Edit settings**.
+- New settings `showControls` and `showProgress`. The default `maxWidth` is now 690 to make room for the buttons.
+- On a crowded taskbar the widget now drops the lyrics and stays visible down to 200 pixels, instead of disappearing below 260.
+
+Lighter:
+
+- Windows now tells the widget when the taskbar or the window in front changes. It used to check four times a second; one slow check per second remains.
+- Nothing is drawn, scheduled or looked up while the widget is hidden behind a fullscreen app.
+- Album covers are decoded once per song, and other apps' media sessions no longer make the widget read Spotify's again.
+- Lyrics downloads are compressed, which makes them about a tenth of the size.
+
+Fixed:
+
+- Asking the widget to close from outside, for example with `taskkill`, left an invisible process that kept a new one from starting.
+- Fast song changes could show the previous song or a wrong playing state.
+- Podcasts that resume in the middle no longer start their position at zero.
+- Lyrics of a different song with a similar length are no longer picked from the search results.
+- Lyrics with an offset tag, word timestamps or two lines at the same time are shown correctly, and unusual digits no longer break them.
+- A song without lyrics is looked up again after an hour instead of only after a restart, and LRCLIB's request to slow down is respected.
+- `maxWidth` values too small to show anything are raised to 200.
+
 ## 1.2.0
 
 - The widget no longer closes on unexpected errors, such as album art it cannot decode. Errors are written to `%LOCALAPPDATA%\SpotifyTaskbarWidget\error.log` instead.

@@ -17,7 +17,7 @@ internal sealed class TaskbarHost : IDisposable
     private const long ForegroundInterval = 100;
     // A window going fullscreen, or a taskbar after a display change, can still be on its way.
     private const long SettleDelay = 300;
-    private static readonly TimeSpan FallbackInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan FallbackInterval = TimeSpan.FromSeconds(1);
 
     private readonly Window window;
     private readonly int maxWidth;

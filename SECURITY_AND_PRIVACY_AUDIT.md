@@ -16,7 +16,7 @@ The application respects user privacy and operates with minimal data collection 
     *   Track Duration (in seconds)
 
     As with any web request, LRCLIB also sees the IP address the request comes from and a `User-Agent` header naming the widget and its version.
-*   **No Authentication Required:** The application does not require a Spotify login, OAuth token, or any API keys. It reads media information directly from the local Windows media controls (`GlobalSystemMediaTransportControlsSessionManager`).
+*   **No Authentication Required:** The application does not require a Spotify login, OAuth token, or any API keys. It reads media information directly from the local Windows media controls (`GlobalSystemMediaTransportControlsSessionManager`), and the play, pause and skip buttons send their commands to Spotify the same way.
 *   **Local Storage:**
     *   Settings are stored locally in `%LOCALAPPDATA%\SpotifyTaskbarWidget\config.json`.
     *   Unexpected errors are written to `%LOCALAPPDATA%\SpotifyTaskbarWidget\error.log`. The file is capped in size, stays on the PC and is never transmitted.
@@ -29,8 +29,9 @@ The application uses standard .NET libraries and safe practices.
 *   **Network Security:** All communication with LRCLIB is performed over secure HTTPS (`https://lrclib.net/`).
 *   **Input Validation & Data Processing:**
     *   URL parameters sent to LRCLIB are properly escaped using `Uri.EscapeDataString()`.
+    *   Responses larger than 4 MB are rejected, and album art larger than 8 MB is ignored.
     *   JSON responses are parsed securely using `System.Text.Json.JsonSerializer`.
-    *   Lyrics (LRC format) are parsed using a compiled Regular Expression (`LrcParser.cs`). The regex pattern `\G\s*\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]` is straightforward and not vulnerable to ReDoS (Regular Expression Denial of Service).
+    *   Lyrics (LRC format) are parsed using a compiled Regular Expression (`LrcParser.cs`). The regex pattern is anchored, has bounded repetitions, is straightforward and not vulnerable to ReDoS (Regular Expression Denial of Service).
 *   **Local File System Interaction:**
     *   The application handles exceptions gracefully when reading or writing to the local cache or config file (e.g., catching `IOException`, `UnauthorizedAccessException`, and `JsonException`), ensuring that local file system issues do not crash the application or expose sensitive information.
 *   **Privileges:** The application is designed to run in user space and does not require administrator rights to install or run.
