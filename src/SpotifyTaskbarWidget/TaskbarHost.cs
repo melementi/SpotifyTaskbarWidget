@@ -13,10 +13,10 @@ namespace SpotifyTaskbarWidget;
 internal sealed class TaskbarHost : IDisposable
 {
     private const long TaskbarInterval = 33;
-    // Dragging a window reports every pixel, and only its growing to fullscreen is of interest.
-    private const long ForegroundInterval = 100;
     // A window going fullscreen, or a taskbar after a display change, can still be on its way.
     private const long SettleDelay = 300;
+    // Also finds F11 and fullscreen video, which resize the window in front without changing which one it is.
+    // A hook on that window would be told of every mouse move over it, over a hundred wake-ups a second.
     private static readonly TimeSpan FallbackInterval = TimeSpan.FromSeconds(1);
 
     private readonly Window window;
@@ -39,7 +39,6 @@ internal sealed class TaskbarHost : IDisposable
     private IntPtr foregroundHook;
     private IntPtr taskbarOrderHook;
     private IntPtr taskbarMoveHook;
-    private IntPtr foregroundMoveHook;
 
     private long? due;
     private long lastUpdate;
@@ -85,7 +84,6 @@ internal sealed class TaskbarHost : IDisposable
         Unhook(ref foregroundHook);
         Unhook(ref taskbarOrderHook);
         Unhook(ref taskbarMoveHook);
-        Unhook(ref foregroundMoveHook);
     }
 
     private IntPtr OnMessage(IntPtr target, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -94,11 +92,11 @@ internal sealed class TaskbarHost : IDisposable
         {
             // A new explorer can reuse the old handle and thread number, but the old hooks stay silent.
             taskbarThread = 0;
-            RequestSettled(TaskbarInterval);
+            RequestSettled();
         }
         else if (message is WM_DISPLAYCHANGE or WM_DPICHANGED or WM_SETTINGCHANGE)
         {
-            RequestSettled(TaskbarInterval);
+            RequestSettled();
         }
         return IntPtr.Zero;
     }
@@ -113,7 +111,7 @@ internal sealed class TaskbarHost : IDisposable
             {
                 case EVENT_SYSTEM_FOREGROUND:
                     foregroundChanged = true;
-                    RequestSettled(TaskbarInterval);
+                    RequestSettled();
                     break;
                 // Names the parent whose children changed order, and its client area rather than the window.
                 case EVENT_OBJECT_REORDER:
@@ -123,7 +121,6 @@ internal sealed class TaskbarHost : IDisposable
                 case EVENT_OBJECT_SHOW or EVENT_OBJECT_HIDE or EVENT_OBJECT_LOCATIONCHANGE
                     when idObject == OBJID_WINDOW && target != IntPtr.Zero:
                     if (target == taskbar || target == start) Request(TaskbarInterval);
-                    else if (target == foreground) RequestSettled(ForegroundInterval);
                     break;
             }
         }
@@ -134,10 +131,10 @@ internal sealed class TaskbarHost : IDisposable
         }
     }
 
-    private void RequestSettled(long interval)
+    private void RequestSettled()
     {
         unsettled = true;
-        Request(interval);
+        Request(TaskbarInterval);
     }
 
     private void Request(long interval)
@@ -163,7 +160,7 @@ internal sealed class TaskbarHost : IDisposable
         foregroundChanged = false;
 
         WatchTaskbar();
-        WatchForeground();
+        ReadForeground();
         var visible = ShouldShow();
         if (visible && window.Visibility != Visibility.Visible) recheck = true;
         // The menu stands above an auto-hiding taskbar, which slides away as the pointer moves up to it.
@@ -199,22 +196,11 @@ internal sealed class TaskbarHost : IDisposable
         taskbarMoveHook = Hook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, process, thread);
     }
 
-    // F11 and fullscreen video resize the window in front without changing which one it is.
-    private void WatchForeground()
+    private void ReadForeground()
     {
-        var front = GetForegroundWindow();
-        if (front == foreground) return;
-
-        Unhook(ref foregroundMoveHook);
-        foreground = front;
+        foreground = GetForegroundWindow();
         foregroundProcess = 0;
-        if (front == IntPtr.Zero) return;
-
-        var thread = GetWindowThreadProcessId(front, out foregroundProcess);
-        if (thread == 0 || foregroundProcess == 0) return;
-        // The taskbar's own thread is already being watched.
-        if (foregroundProcess == Environment.ProcessId || thread == taskbarThread) return;
-        foregroundMoveHook = Hook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, foregroundProcess, thread);
+        if (foreground != IntPtr.Zero) GetWindowThreadProcessId(foreground, out foregroundProcess);
     }
 
     private IntPtr Hook(uint first, uint last, uint process, uint thread) =>
