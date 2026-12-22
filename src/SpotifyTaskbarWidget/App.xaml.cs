@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Interop;
@@ -68,10 +69,18 @@ public partial class App : System.Windows.Application
             await Task.Delay(500);
 
         var clock = new PositionClock(TimeSpan.FromMilliseconds(config.LyricOffsetMs));
-        var http = new HttpClient
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            // One song needs a request or two and the next is minutes away; no connection has to wait for it.
+            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(10),
+        };
+        var http = new HttpClient(handler)
         {
             BaseAddress = new Uri("https://lrclib.net/"),
             Timeout = TimeSpan.FromSeconds(10),
+            // Lyrics are small; without a limit a broken server could fill the memory.
+            MaxResponseContentBufferSize = 4 * 1024 * 1024,
         };
         var version = typeof(App).Assembly.GetName().Version!.ToString(3);
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"SpotifyTaskbarWidget/{version} (https://github.com/melementi/SpotifyTaskbarWidget)");
@@ -84,14 +93,16 @@ public partial class App : System.Windows.Application
         window.Closing += (_, _) => exiting = true;
         window.Closed += (_, _) =>
         {
-            if (!exiting) Relaunch();
+            // Nothing else ends the process, and one left without a window would keep a new widget from starting.
+            if (exiting) Shutdown();
+            else Relaunch();
         };
         window.ExitRequested += () =>
         {
             exiting = true;
             Shutdown();
         };
-        // Showing is left to the host timer, which first checks that the widget fits and nothing is fullscreen.
+        // Showing is left to the taskbar host, which first checks that the widget fits and nothing is fullscreen.
         new WindowInteropHelper(window).EnsureHandle();
         await watcher.StartAsync();
     }
@@ -100,10 +111,16 @@ public partial class App : System.Windows.Application
     private void Relaunch()
     {
         exiting = true;
-        instance!.ReleaseMutex();
-        // The new process treats an existing mutex as "already running", so the handle must be gone before it starts.
-        instance.Dispose();
-        Process.Start(Environment.ProcessPath!);
-        Shutdown();
+        try
+        {
+            instance!.ReleaseMutex();
+            // The new process treats an existing mutex as "already running", so the handle must be gone before it starts.
+            instance.Dispose();
+            Process.Start(Environment.ProcessPath!);
+        }
+        finally
+        {
+            Shutdown();
+        }
     }
 }

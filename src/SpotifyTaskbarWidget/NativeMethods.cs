@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using SpotifyTaskbarWidget.Core;
 
 namespace SpotifyTaskbarWidget;
 
@@ -13,27 +14,39 @@ internal static class NativeMethods
     public const uint SWP_NOACTIVATE = 0x0010;
     public const long WS_EX_TRANSPARENT = 0x00000020;
     public const uint MONITOR_DEFAULTTONULL = 0;
+    public const uint MONITOR_DEFAULTTOPRIMARY = 1;
     public const uint MONITOR_DEFAULTTONEAREST = 2;
     public const uint GW_HWNDNEXT = 2;
     public const uint GW_HWNDPREV = 3;
     public const int DWMWA_CLOAKED = 14;
+    public const int WM_SETTINGCHANGE = 0x001A;
+    public const int WM_DISPLAYCHANGE = 0x007E;
+    public const int WM_DPICHANGED = 0x02E0;
+    public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint EVENT_OBJECT_SHOW = 0x8002;
+    public const uint EVENT_OBJECT_HIDE = 0x8003;
+    public const uint EVENT_OBJECT_REORDER = 0x8004;
+    public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    public const int OBJID_WINDOW = 0;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
 
+    public delegate void WinEventProc(IntPtr hook, uint type, IntPtr window, int idObject, int idChild, uint thread, uint time);
+
     [StructLayout(LayoutKind.Sequential)]
-    public struct RECT
+    public struct POINT
     {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
+        public int X;
+        public int Y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct MONITORINFO
     {
         public int cbSize;
-        public RECT rcMonitor;
-        public RECT rcWork;
+        public ScreenRect rcMonitor;
+        public ScreenRect rcWork;
         public uint dwFlags;
     }
 
@@ -45,7 +58,7 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetWindowRect(IntPtr window, out RECT rect);
+    public static extern bool GetWindowRect(IntPtr window, out ScreenRect rect);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -87,10 +100,26 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
 
+    [DllImport("user32.dll")]
+    public static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint RegisterWindowMessage(string name);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WinEventProc callback, uint process, uint thread, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWinEvent(IntPtr hook);
 }
