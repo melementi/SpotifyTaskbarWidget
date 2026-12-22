@@ -24,4 +24,21 @@ public class TitleCleanerTests
     {
         Assert.Equal(expected, TitleCleaner.PrimaryArtist(artist));
     }
+
+    [Theory]
+    [InlineData("Song (feat. A (B))", "Song")]
+    [InlineData("Song (Radio - Edit)", "Song")]
+    [InlineData("Song [Live (2019) - Tour] - Remastered", "Song")]
+    [InlineData("Song feat. Someone", "Song")]
+    [InlineData("Song Ft. A & B", "Song")]
+    [InlineData("Song feat. Someone - Remix", "Song")]
+    [InlineData("A Feat of Strength", "A Feat of Strength")]
+    [InlineData("Six ft Under", "Six ft Under")]
+    [InlineData("(Intro) - Live", "(Intro) - Live")]
+    [InlineData("Song (unclosed", "Song (unclosed")]
+    [InlineData("(I Can't Get No) Satisfaction", "Satisfaction")]
+    public void Clean_handles_nesting_dashes_and_featured_artists(string title, string expected)
+    {
+        Assert.Equal(expected, TitleCleaner.Clean(title));
+    }
 }

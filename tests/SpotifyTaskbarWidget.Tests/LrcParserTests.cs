@@ -79,4 +79,76 @@ public class LrcParserTests
     {
         Assert.Empty(LrcParser.Parse(lrc));
     }
+
+    [Fact]
+    public void Non_ascii_digits_are_skipped_instead_of_throwing()
+    {
+        var lines = LrcParser.Parse("[\u0660\u0660:\u0660\u0661.00] Arabic\n[\uFF10\uFF11:00] Wide\n[00:02.00] ok");
+
+        Assert.Equal("ok", Assert.Single(lines).Text);
+    }
+
+    [Theory]
+    [InlineData("[offset:+500]", 9500)]
+    [InlineData("[offset:500]", 9500)]
+    [InlineData("[offset: -500 ]", 10500)]
+    [InlineData("[OFFSET:+500]", 9500)]
+    [InlineData("[offset:abc]", 10000)]
+    [InlineData("[offset:99999999999999999999]", 10000)]
+    public void Offset_tag_shifts_every_line(string tag, int expectedMs)
+    {
+        var only = Assert.Single(LrcParser.Parse($"{tag}\r\n[00:10.00] A"));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), only.Time);
+    }
+
+    [Fact]
+    public void Offset_never_moves_a_line_before_the_start()
+    {
+        var lines = LrcParser.Parse("[00:01.00] A\n[00:02.00] B\n[offset:+5000]");
+
+        Assert.Equal(new[] { new LyricLine(TimeSpan.Zero, "A"), new LyricLine(TimeSpan.Zero, "B") }, lines);
+    }
+
+    [Theory]
+    [InlineData("[00:12.00] <00:12.00> Hello <00:12.50> world <00:13.00>", "Hello world")]
+    [InlineData("[00:12.00]<00:12.00>Hel<00:12.50>lo", "Hello")]
+    [InlineData("[00:12.00] <00:12.00>", "♪")]
+    [InlineData("[00:12.00] I <3 you", "I <3 you")]
+    public void Word_stamps_are_stripped(string lrc, string expected)
+    {
+        Assert.Equal(expected, Assert.Single(LrcParser.Parse(lrc)).Text);
+    }
+
+    [Fact]
+    public void Lines_sharing_a_timestamp_are_merged_in_file_order()
+    {
+        var lines = LrcParser.Parse("[00:10.00] Original\n[00:20.00] Next\n[00:10.00] Translation");
+
+        Assert.Equal(new[] { "Original / Translation", "Next" }, lines.Select(line => line.Text));
+    }
+
+    [Theory]
+    [InlineData("[00:10.00] Same\n[00:10.00] Same", "Same")]
+    [InlineData("[00:10.00][00:10.00] Same", "Same")]
+    [InlineData("[00:10.00]\n[00:10.00] Words", "Words")]
+    [InlineData("[00:10.00] Words\n[00:10.00] ♪", "Words")]
+    [InlineData("[00:10.00]\n[00:10.00] ♪", "♪")]
+    public void Merging_drops_duplicates_and_fillers(string lrc, string expected)
+    {
+        Assert.Equal(expected, Assert.Single(LrcParser.Parse(lrc)).Text);
+    }
+
+    [Theory]
+    [InlineData("[00:01.00] Line", true)]
+    [InlineData("[ar:X]\r\n  [00:01] Line", true)]
+    [InlineData("[ar:X]\nwords [00:01.00]", false)]
+    [InlineData("plain words", false)]
+    [InlineData("  ", false)]
+    [InlineData(null, false)]
+    public void HasLines_agrees_with_Parse(string? lrc, bool expected)
+    {
+        Assert.Equal(expected, LrcParser.HasLines(lrc));
+        Assert.Equal(expected, LrcParser.Parse(lrc).Count > 0);
+    }
 }
