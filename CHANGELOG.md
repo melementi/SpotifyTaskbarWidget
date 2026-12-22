@@ -20,7 +20,7 @@ Lighter:
 
 Fixed:
 
-- Asking the widget to close from outside, for example with `taskkill`, left an invisible process that kept a new one from starting.
+- When another program closed the widget's window, an invisible process stayed behind and kept a new widget from starting.
 - Fast song changes could show the previous song or a wrong playing state.
 - Podcasts that resume in the middle no longer start their position at zero.
 - Lyrics of a different song with a similar length are no longer picked from the search results.
