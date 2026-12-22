@@ -2,39 +2,248 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
+using SpotifyTaskbarWidget.Core;
 using static SpotifyTaskbarWidget.NativeMethods;
 
 namespace SpotifyTaskbarWidget;
 
-internal sealed class TaskbarHost(Window window, int maxWidth)
+// Keeps the widget on the taskbar. Windows reports the changes that matter, so between them nothing runs
+// except a slow check for the few that go unreported.
+internal sealed class TaskbarHost : IDisposable
 {
-    private const int LeftMargin = 12;
-    private const int MinWidth = 260;
+    private const long TaskbarInterval = 33;
+    // A window going fullscreen, or a taskbar after a display change, can still be on its way.
+    private const long SettleDelay = 300;
+    // Also finds F11 and fullscreen video, which resize the window in front without changing which one it is.
+    // A hook on that window would be told of every mouse move over it, over a hundred wake-ups a second.
+    private static readonly TimeSpan FallbackInterval = TimeSpan.FromSeconds(1);
 
+    private readonly Window window;
+    private readonly int maxWidth;
     private readonly StringBuilder classNameBuffer = new(64);
+    private readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    private readonly DispatcherTimer updateTimer = new(DispatcherPriority.Normal);
+    private readonly DispatcherTimer fallbackTimer = new(DispatcherPriority.Background) { Interval = FallbackInterval };
+
+    // Windows holds only a raw pointer to the callback; without this field it would be garbage collected.
+    private readonly WinEventProc onWinEvent;
+
     private IntPtr hwnd;
-    private bool fits = true;
+    private HwndSource? source;
+    private IntPtr taskbar;
+    private IntPtr start;
+    private uint taskbarThread;
+    private IntPtr foreground;
+    private uint foregroundProcess;
+    private IntPtr foregroundHook;
+    private IntPtr taskbarOrderHook;
+    private IntPtr taskbarMoveHook;
+
+    private long? due;
+    private long lastUpdate;
+    private bool unsettled;
+    private long settleAt;
+    private bool foregroundChanged;
+    private bool disposed;
+
+    public TaskbarHost(Window window, int maxWidth)
+    {
+        this.window = window;
+        this.maxWidth = maxWidth;
+        onWinEvent = OnWinEvent;
+        updateTimer.Tick += (_, _) => Update();
+        fallbackTimer.Tick += (_, _) => Update();
+    }
+
+    /// <summary>A window of another process came to the front.</summary>
+    public event Action? ForegroundChanged;
 
     public void Attach()
     {
         hwnd = new WindowInteropHelper(window).Handle;
         var style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));
-        Place();
+
+        source = HwndSource.FromHwnd(hwnd);
+        source?.AddHook(OnMessage);
+        window.Closed += (_, _) => Dispose();
+        foregroundHook = Hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, 0);
+        fallbackTimer.Start();
+        // WPF cannot show a window that is still being created, so the first update waits its turn.
+        Request(TaskbarInterval);
     }
 
-    public void Update()
+    public void Dispose()
     {
-        var taskbar = Place();
-        if (taskbar == IntPtr.Zero) return;
-        window.Visibility = fits && !FullscreenCoversMonitorOf(taskbar) ? Visibility.Visible : Visibility.Hidden;
+        if (disposed) return;
+        disposed = true;
+        updateTimer.Stop();
+        fallbackTimer.Stop();
+        source?.RemoveHook(OnMessage);
+        Unhook(ref foregroundHook);
+        Unhook(ref taskbarOrderHook);
+        Unhook(ref taskbarMoveHook);
     }
 
-    private IntPtr Place()
+    private IntPtr OnMessage(IntPtr target, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        var taskbar = FindWindow("Shell_TrayWnd", null);
-        if (taskbar == IntPtr.Zero) return taskbar;
+        if (message == taskbarCreated)
+        {
+            // A new explorer can reuse the old handle and thread number, but the old hooks stay silent.
+            taskbarThread = 0;
+            RequestSettled();
+        }
+        else if (message is WM_DISPLAYCHANGE or WM_DPICHANGED or WM_SETTINGCHANGE)
+        {
+            RequestSettled();
+        }
+        return IntPtr.Zero;
+    }
 
+    // Runs once per event, sometimes hundreds of times a second, and possibly in the middle of an update.
+    private void OnWinEvent(IntPtr hook, uint type, IntPtr target, int idObject, int idChild, uint thread, uint time)
+    {
+        if (disposed) return;
+        try
+        {
+            switch (type)
+            {
+                case EVENT_SYSTEM_FOREGROUND:
+                    foregroundChanged = true;
+                    RequestSettled();
+                    break;
+                // Names the parent whose children changed order, and its client area rather than the window.
+                case EVENT_OBJECT_REORDER:
+                    Request(TaskbarInterval);
+                    break;
+                // The caret and the mouse pointer report their moves as well.
+                case EVENT_OBJECT_SHOW or EVENT_OBJECT_HIDE or EVENT_OBJECT_LOCATIONCHANGE
+                    when idObject == OBJID_WINDOW && target != IntPtr.Zero:
+                    if (target == taskbar || target == start) Request(TaskbarInterval);
+                    break;
+            }
+        }
+        catch (Exception exception)
+        {
+            // The caller is Windows itself; an exception reaching it would end the process.
+            ErrorLog.Write("WinEvent", exception);
+        }
+    }
+
+    private void RequestSettled()
+    {
+        unsettled = true;
+        Request(TaskbarInterval);
+    }
+
+    private void Request(long interval)
+    {
+        var now = Environment.TickCount64;
+        if (disposed || UpdateThrottle.Reschedule(due, lastUpdate, now, interval) is not { } next) return;
+        due = next;
+        updateTimer.Stop();
+        updateTimer.Interval = TimeSpan.FromMilliseconds(next - now);
+        updateTimer.Start();
+    }
+
+    private void Update()
+    {
+        if (disposed) return;
+        updateTimer.Stop();
+        due = null;
+        lastUpdate = Environment.TickCount64;
+        // Cleared first: events that arrive while this runs must lead to another update.
+        var recheck = unsettled;
+        var announce = foregroundChanged;
+        unsettled = false;
+        foregroundChanged = false;
+
+        WatchTaskbar();
+        ReadForeground();
+        var visible = ShouldShow();
+        if (visible && window.Visibility != Visibility.Visible) recheck = true;
+        // The menu stands above an auto-hiding taskbar, which slides away as the pointer moves up to it.
+        if (visible || window.ContextMenu is not { IsOpen: true }) SetVisible(visible);
+
+        // Kept as a moment in time, because another event can bring the next update forward.
+        if (recheck) settleAt = lastUpdate + SettleDelay;
+        if (settleAt > lastUpdate) Request(settleAt - lastUpdate);
+        if (announce && foreground != IntPtr.Zero && foregroundProcess != Environment.ProcessId) ForegroundChanged?.Invoke();
+    }
+
+    // Explorer can restart at any time, which leaves the hooks on a thread that no longer exists.
+    private void WatchTaskbar()
+    {
+        var found = FindWindow("Shell_TrayWnd", null);
+        uint process = 0;
+        var thread = found == IntPtr.Zero ? 0 : GetWindowThreadProcessId(found, out process);
+        if (thread == 0) found = IntPtr.Zero;
+
+        var hooked = taskbarOrderHook != IntPtr.Zero && taskbarMoveHook != IntPtr.Zero;
+        if (found == taskbar && thread == taskbarThread && (hooked || thread == 0)) return;
+
+        Unhook(ref taskbarOrderHook);
+        Unhook(ref taskbarMoveHook);
+        taskbar = found;
+        taskbarThread = thread;
+        start = IntPtr.Zero;
+        // Without a process and thread the hooks would listen to every window on the desktop.
+        if (thread == 0 || process == 0) return;
+
+        // One range for both would also cover focus, selection and state changes, which explorer reports constantly.
+        taskbarOrderHook = Hook(EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER, process, thread);
+        taskbarMoveHook = Hook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, process, thread);
+    }
+
+    private void ReadForeground()
+    {
+        foreground = GetForegroundWindow();
+        foregroundProcess = 0;
+        if (foreground != IntPtr.Zero) GetWindowThreadProcessId(foreground, out foregroundProcess);
+    }
+
+    private IntPtr Hook(uint first, uint last, uint process, uint thread) =>
+        SetWinEventHook(first, last, IntPtr.Zero, onWinEvent, process, thread, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
+    private static void Unhook(ref IntPtr hook)
+    {
+        if (hook != IntPtr.Zero) UnhookWinEvent(hook);
+        hook = IntPtr.Zero;
+    }
+
+    private void SetVisible(bool visible)
+    {
+        var wanted = visible ? Visibility.Visible : Visibility.Hidden;
+        // The window can be destroyed together with its owner during the calls above, and WPF refuses to show it then.
+        if (!disposed && window.Visibility != wanted) window.Visibility = wanted;
+    }
+
+    private bool ShouldShow()
+    {
+        if (taskbar == IntPtr.Zero || !IsWindowVisible(taskbar) || !GetWindowRect(taskbar, out var bar)) return false;
+
+        var monitor = MonitorOf(bar, out var info);
+        return TaskbarLayout.MostlyOn(bar, info.rcMonitor)
+            && Place(bar)
+            && !FullscreenCovers(monitor, info);
+    }
+
+    // An auto-hidden taskbar has slid off its monitor, possibly onto the one below it, so its position alone
+    // can name the wrong one. Windows 11 always keeps this taskbar on the primary monitor.
+    private IntPtr MonitorOf(ScreenRect bar, out MONITORINFO info)
+    {
+        info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        var primary = MonitorFromPoint(default, MONITOR_DEFAULTTOPRIMARY);
+        if (GetMonitorInfo(primary, ref info) && TaskbarLayout.Touches(bar, info.rcMonitor)) return primary;
+
+        var nearest = MonitorFromWindow(taskbar, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfo(nearest, ref info);
+        return nearest;
+    }
+
+    private bool Place(ScreenRect bar)
+    {
         var reowned = GetWindowLongPtr(hwnd, GWLP_HWNDPARENT) != taskbar;
         if (reowned)
         {
@@ -42,32 +251,20 @@ internal sealed class TaskbarHost(Window window, int maxWidth)
             SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, taskbar);
         }
 
-        GetWindowRect(taskbar, out var bar);
-        var scale = GetDpiForWindow(taskbar) / 96.0;
-        var left = bar.Left + (int)(LeftMargin * scale);
-        var width = Math.Min((int)(maxWidth * scale), FreeWidth(taskbar, left, scale));
-        var height = bar.Bottom - bar.Top;
-        // A left-aligned taskbar, or one crowded with apps, leaves no room left of the Start button. A mirrored
-        // (right-to-left) taskbar has the clock and tray on the left, which the widget must not cover.
-        var mirrored = (GetWindowLongPtr(taskbar, GWL_EXSTYLE).ToInt64() & WS_EX_LAYOUTRTL) != 0;
-        fits = !mirrored && width >= (int)(MinWidth * scale);
+        // A mirrored (right-to-left) taskbar has the clock and tray on the left, which the widget must not cover.
+        if ((GetWindowLongPtr(taskbar, GWL_EXSTYLE).ToInt64() & WS_EX_LAYOUTRTL) != 0) return false;
 
-        GetWindowRect(hwnd, out var current);
-        var moved = current.Left != left || current.Top != bar.Top || current.Right - current.Left != width || current.Bottom - current.Top != height;
+        // Windows 11 keeps a legacy "Start" child window that tracks the Start button's position.
+        start = FindWindowEx(taskbar, IntPtr.Zero, "Start", null);
+        int? startLeft = start != IntPtr.Zero && GetWindowRect(start, out var button) ? button.Left : null;
+        // A left-aligned taskbar, or one crowded with apps, leaves no room left of the Start button.
+        if (TaskbarLayout.Place(bar, startLeft, GetDpiForWindow(taskbar) / 96.0, maxWidth) is not { } wanted) return false;
+
         // Ownership alone does not keep the widget on top: explorer raises the taskbar without its owned
         // windows, and a new owner after an explorer restart does not reorder anything.
-        if (fits && (reowned || moved || IsBelow(taskbar)))
-            SetWindowPos(hwnd, JustAbove(taskbar), left, bar.Top, width, height, SWP_NOACTIVATE);
-
-        return taskbar;
-    }
-
-    private static int FreeWidth(IntPtr taskbar, int left, double scale)
-    {
-        // Windows 11 keeps a legacy "Start" child window that tracks the Start button's position.
-        var start = FindWindowEx(taskbar, IntPtr.Zero, "Start", null);
-        if (start == IntPtr.Zero || !GetWindowRect(start, out var button)) return int.MaxValue;
-        return button.Left - left - (int)(LeftMargin * scale);
+        if (reowned || !GetWindowRect(hwnd, out var current) || current != wanted || IsBelow(taskbar))
+            SetWindowPos(hwnd, JustAbove(taskbar), wanted.Left, wanted.Top, wanted.Width, wanted.Height, SWP_NOACTIVATE);
+        return true;
     }
 
     // Inserting directly above the taskbar, rather than at the top of the topmost band, keeps
@@ -87,37 +284,26 @@ internal sealed class TaskbarHost(Window window, int maxWidth)
         return false;
     }
 
-    private bool FullscreenCoversMonitorOf(IntPtr taskbar)
+    private bool FullscreenCovers(IntPtr monitor, in MONITORINFO info)
     {
-        var foreground = GetForegroundWindow();
         if (foreground == IntPtr.Zero || foreground == hwnd || foreground == taskbar) return false;
 
-        var monitor = MonitorFromWindow(taskbar, MONITOR_DEFAULTTONEAREST);
         // With the focus on another monitor, a fullscreen video or game can still be covering this one.
         var candidate = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST) == monitor
             ? foreground
-            : TopWindowOn(monitor, taskbar);
-        if (candidate == IntPtr.Zero) return false;
+            : TopWindowOn(monitor);
+        if (candidate == IntPtr.Zero || !GetWindowRect(candidate, out var rect) || !TaskbarLayout.Covers(rect, info.rcMonitor)) return false;
+
+        // An auto-hiding taskbar reserves no space, so maximized windows reach every edge too.
+        if (info.rcWork == info.rcMonitor && IsZoomed(candidate)) return false;
 
         // The desktop and Task View span the whole monitor but keep the taskbar visible.
-        if (ClassNameOf(candidate) is "Progman" or "WorkerW" or "XamlExplorerHostIslandWindow") return false;
-
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(monitor, ref info)) return false;
-        // An auto-hiding taskbar reserves no space at the bottom, so maximized windows reach it too.
-        var autoHide = info.rcWork.Bottom == info.rcMonitor.Bottom;
-        if (autoHide && IsZoomed(candidate)) return false;
-
-        if (!GetWindowRect(candidate, out var rect)) return false;
-        return rect.Left <= info.rcMonitor.Left
-            && rect.Top <= info.rcMonitor.Top
-            && rect.Right >= info.rcMonitor.Right
-            && rect.Bottom >= info.rcMonitor.Bottom;
+        return ClassNameOf(candidate) is not ("Progman" or "WorkerW" or "XamlExplorerHostIslandWindow");
     }
 
     // The highest ordinary application window on the monitor. Overlays, tool windows and hidden
     // (cloaked) windows are skipped: they sit above everything without covering anything.
-    private IntPtr TopWindowOn(IntPtr monitor, IntPtr taskbar)
+    private IntPtr TopWindowOn(IntPtr monitor)
     {
         const int limit = 512;
         var seen = 0;

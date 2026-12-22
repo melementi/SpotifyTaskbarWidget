@@ -1,0 +1,118 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:SpotifyTaskbarWidget">
+
+    <!-- Drawn in a 16x16 box: a triangle and a bar whose stroke rounds the corners. -->
+    <Geometry x:Key="PreviousGlyph">M13,4 L13,12 L6.6,8 Z M3,4 L3,12</Geometry>
+    <Geometry x:Key="NextGlyph">M3,4 L3,12 L9.4,8 Z M13,4 L13,12</Geometry>
+
+    <Style TargetType="local:SkipButton">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:SkipButton">
+                    <!-- The transparent background makes the whole area clickable, not just the glyph. -->
+                    <Grid Background="Transparent">
+                        <Border x:Name="Plate" CornerRadius="5" Background="{DynamicResource Plate}" Opacity="0" />
+                        <Path x:Name="Glyph" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="{TemplateBinding Glyph}" Fill="{DynamicResource Ink}" Stroke="{DynamicResource Ink}"
+                              StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              RenderTransformOrigin="0.5,0.5" Opacity="0.75" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BareButton" TargetType="Button">
+        <!-- The system style of a button would turn the text black. -->
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ToolTip">
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource PopupInk}" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border CornerRadius="4" Padding="9,5,9,6" MaxWidth="360" BorderThickness="1"
+                            Background="{DynamicResource PopupBackground}" BorderBrush="{DynamicResource PopupBorder}">
+                        <ContentPresenter>
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ContextMenu">
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource PopupInk}" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border CornerRadius="8" Padding="4" MinWidth="168" BorderThickness="1"
+                            Background="{DynamicResource PopupBackground}" BorderBrush="{DynamicResource PopupBorder}">
+                        <ItemsPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{DynamicResource PopupInk}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid Height="32" Background="Transparent">
+                        <Border x:Name="Plate" CornerRadius="4" Background="{DynamicResource PopupPlate}" Visibility="Hidden" />
+                        <ContentPresenter ContentSource="Header" Margin="12,0,24,1" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Plate" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A menu looks separators up by this key instead of by their type. -->
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Margin" Value="-4,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="{DynamicResource PopupBorder}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
