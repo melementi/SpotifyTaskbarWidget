@@ -1,6 +1,6 @@
 # Spotify Taskbar Widget
 
-<img width="998" height="165" alt="The widget on the Windows 11 taskbar, left of the Start button" src="https://github.com/user-attachments/assets/dabdaf85-e0ae-44d7-98dc-75e8a667f86e" />
+<img width="998" height="165" alt="The widget on the Windows 11 taskbar, left of the Start button" src="docs/screenshot.png" />
 
 - Shows the current Spotify song at the bottom left of the taskbar, with synced lyrics.
 - Previous, play/pause and next buttons around the album cover, and a thin progress line.
@@ -118,10 +118,10 @@ Windows 11 has no API for adding widgets to the taskbar, so the widget is a smal
 
 This is an unofficial hobby project. It is not affiliated with, endorsed by or connected to Spotify AB. Lyrics are provided by LRCLIB and its contributors.
 
-## Changes and security
+## Changes, security and privacy
 
 - What changed in each release: [CHANGELOG.md](CHANGELOG.md).
-- Found a security problem? See [SECURITY.md](SECURITY.md).
+- What is sent and stored, and how to report a security problem: [SECURITY.md](SECURITY.md).
 
 ## License
 
